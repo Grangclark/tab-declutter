@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "TabDeclutter",
+  "version": "1.0",
+  "description": "一定時間使われていないタブを自動で閉じて、ブラウザをスッキリ断捨離します",
+  "permissions": [
+    "tabs",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}
