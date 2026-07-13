@@ -2,30 +2,50 @@
 
 console.log("⏳ TabDeclutter: 拡張機能のバックグラウンド頭脳が起動しました！");
 
-// 👑【今日の一撃】タブが切り替わったときに「離れたタブの放置開始時間」をメモ帳に記録する
+// ★テスト用の爆速タイマー設定（本番は10分など自由に調整できます）
+const CLOSE_TIMEOUT = 30 * 1000; // 30秒（ミリ秒換算）
+const CHECK_INTERVAL = 10 * 1000; // 10秒ごとに巡回（ミリ秒換算）
+
+// 1. タブが切り替わったときに放置開始時間をメモ帳に記録（3日目の処理）
 chrome.tabs.onActivated.addListener((activeInfo) => {
-  
-  // 1. 現在ブラウザで開いているすべてのタブを取得して、「直前まで見ていたタブ」を特定する
   chrome.tabs.query({ currentWindow: true }, (tabs) => {
-    const now = Date.now(); // 現在の時刻（ミリ秒）を取得
-
+    const now = Date.now();
     tabs.forEach((tab) => {
-      // 現在アクティブになったタブ「以外」のすべてのタブ（＝裏に回ったタブ）に対して、
-      // 放置が始まった時間（タイムスタンプ）を裏のメモ帳に記録する
+      const storageKey = `tab_${tab.id}`;
       if (tab.id !== activeInfo.tabId) {
-        
-        // メモ帳（storage）に「キー名: tab_タブID」の形で保存
-        const storageKey = `tab_${tab.id}`;
-        
-        chrome.storage.local.set({ [storageKey]: now }, () => {
-          console.log(`📝 記録完了: タブ [${tab.title}] が裏に回りました。放置開始時間: ${new Date(now).toLocaleTimeString()}`);
-        });
-
+        chrome.storage.local.set({ [storageKey]: now });
       } else {
-        // 逆に、いま新しく選ばれて表に出てきたタブは、放置状態が解除されたのでメモ帳から削除する
-        const storageKey = `tab_${tab.id}`;
         chrome.storage.local.remove(storageKey);
       }
     });
   });
 });
+
+// 👑【今日の一撃】10秒ごとにブラウザの全タブを見回る、定期お掃除タイマー
+setInterval(() => {
+  const now = Date.now();
+  console.log("🔍 TabDeclutter: 定期巡回中... 放置されたタブがないかチェックしています。");
+
+  // メモ帳（storage）のデータをすべて読み出す
+  chrome.storage.local.get(null, (allData) => {
+    // 開いている全タブを取得
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach((tab) => {
+        const storageKey = `tab_${tab.id}`;
+        const lastActiveTime = allData[storageKey];
+
+        // メモ帳に記録（裏に回った時間）があり、かつその時から30秒以上が経過している場合
+        if (lastActiveTime && (now - lastActiveTime > CLOSE_TIMEOUT)) {
+          
+          // 🔥【運命の1行】条件を満たした放置タブを自動で閉じる！
+          chrome.tabs.remove(tab.id, () => {
+            // 閉じたらメモ帳からもデータを消してスッキリさせる
+            chrome.storage.local.remove(storageKey);
+            console.log(`♻️ 断捨離成功: 30秒以上放置されたため、タブ [${tab.title}] を自動で閉じました！`);
+          });
+
+        }
+      });
+    });
+  });
+}, CHECK_INTERVAL);
